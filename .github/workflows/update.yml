@@ -85,4 +85,6 @@ jobs:
           title="OpenBot update needs review (${VERSION:-release check})"
           existing=$(gh issue list --state open --limit 100 --json title --jq '.[].title')
           if grep -Fxq "$title" <<<"$existing"; then exit 0; fi
-          gh issue create --title "$title" --body "See [failed checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) and [maintenance guidance](https://github.com/$GITHUB_REPOSITORY/blob/main/MAINTAINING.md). Check for a pending image, changed upstream files, or a branch awaiting a PR. No update was merged. Close after resolving."
+          hint=""
+          if [[ -n "$VERSION" ]]; then hint="If a branch exists, [compare it with main]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...updates/openbot-$VERSION)."; fi
+          gh issue create --title "$title" --body "See [failed checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) and [maintenance guidance](https://github.com/$GITHUB_REPOSITORY/blob/main/MAINTAINING.md). Check for a pending image, changed upstream files, or a branch awaiting a PR. $hint No update was merged. Close after resolving."

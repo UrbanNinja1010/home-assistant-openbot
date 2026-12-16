@@ -19,6 +19,12 @@ curl -fsSL "https://raw.githubusercontent.com/openbot-hub/openbot/v$version/dock
 python3 tests/ingress_test.py
 python3 tests/check.py "$profile"
 docker build -t ha-openbot-test openbot
+case "$(uname -m)" in
+  x86_64) arch=amd64 ;;
+  aarch64) arch=arm64 ;;
+  *) echo "Unsupported test architecture"; exit 1 ;;
+esac
+test "$(docker image inspect -f '{{.Architecture}}' ha-openbot-test)" = "$arch"
 test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' ha-openbot-test)" = "$version"
 docker network create --subnet=172.30.32.0/24 openbot-ci
 start_server() {

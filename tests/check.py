@@ -10,6 +10,8 @@ sys.path.insert(0, str(root / 'openbot'))
 from start import restrict
 
 config = yaml.safe_load((root / 'openbot/config.yaml').read_text())
+assert config["ingress"] and config["ingress_port"] == 8099 and config["apparmor"]
+assert (root / "openbot/CHANGELOG.md").read_text().startswith("## " + config["version"] + "\n")
 version = config['version'].split('-')[0]
 docker = (root / 'openbot/Dockerfile').read_text()
 assert docker.startswith(f'FROM ghcr.io/openbot-hub/openbot:{version}\n')

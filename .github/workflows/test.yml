@@ -1,5 +1,9 @@
 name: Test app
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches-ignore: ["updates/**"]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -15,6 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tests/release_test.py
+      - run: bash tests/propose_test.sh
       - if: matrix.runner == 'ubuntu-24.04'
         run: python3 -m pip install playwright && python3 tests/ingress_test.py --browser
       - run: python3 -m pip install PyYAML && bash tests/smoke.sh
