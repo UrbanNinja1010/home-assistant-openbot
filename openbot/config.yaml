@@ -1,0 +1,14 @@
+name: OpenBot (experimental)
+slug: openbot
+description: Self-host an OpenBot Remote server with persistent storage
+version: "0.90.0-1"
+url: https://github.com/UrbanNinja1010/home-assistant-openbot
+arch: [aarch64, amd64]
+startup: application
+boot: auto
+init: false
+timeout: 60
+apparmor: true
+backup: cold
+options: {}
+schema: false
