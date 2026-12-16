@@ -1,3 +1,9 @@
+## 0.90.0-4
+
+- Added app icon, version, uptime and available memory to setup.
+- Added release checks, update alerts and a cold recovery test.
+- OpenBot remains at 0.90.0. Back up the app before updating.
+
 ## 0.90.0-3
 
 Sign in by email through Home Assistant Ingress and check server status without a host shell.

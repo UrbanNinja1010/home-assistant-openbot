@@ -20,7 +20,7 @@ class Fake(BaseHTTPRequestHandler):
 
     def do_GET(self):
         assert self.path == '/v1/status'
-        self.answer(f'account={account}\nserver=online\nemail=private@example.org')
+        self.answer(f'account={account}\nserver=online\nemail=private@example.org\nmemory_available=1073741824\nmemory_limit=4294967296')
 
     def do_POST(self):
         global account
@@ -35,7 +35,7 @@ class Fake(BaseHTTPRequestHandler):
             if data['code'] != ['001234']:
                 return self.answer('error=invalid', 400)
             account = 'signed_in'
-            self.answer('email=private@example.org')
+            self.answer('email=private@example.org\nmemory_available=1073741824\nmemory_limit=4294967296')
 
     def answer(self, text, code=200):
         self.send_response(code)
@@ -63,7 +63,9 @@ with tempfile.TemporaryDirectory() as tmp:
         except (HTTPException, OSError):
             pass
         ingress.SUPERVISOR = '127.0.0.1'
-        assert request('/status') == (200, b'{"state": "login"}')
+        result = json.loads(request('/status')[1])
+        assert result == dict(state='login', version=ingress.VERSION, uptime=result['uptime'],
+                              memory_available=1024, memory_limit=4096)
         assert request('/logout', {'a':1})[0] == 404
         assert request('/start', {'a':1}, {'Content-Type':'application/json'})[0] == 403
         email = {'email':'test+ha@example.org'}
@@ -91,6 +93,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.fill('#code','001234')
                 page.click('#verify button:not([type])')
                 page.get_by_text('Your server is online').wait_for()
+                page.get_by_text('1.0 / 4.0 GiB').wait_for()
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 browser.close()
         gateway.shutdown()
         fake.shutdown()

@@ -12,6 +12,9 @@ from urllib.parse import urlencode
 SUPERVISOR = '172.30.32.2'
 CONTROL = '/run/openbot/control.sock'
 PAGE = Path(__file__).with_name('index.html').read_bytes()
+STARTED = time.monotonic()
+VERSION = next(line.split('"')[1] for line in Path(__file__).with_name('config.yaml').read_text().splitlines()
+               if line.startswith('version:'))
 lock = threading.Lock()
 pending = None
 last_send = -60.0
@@ -39,8 +42,7 @@ def call(path, **fields):
         conn.close()
 
 
-def status():
-    result = call('status')
+def state_of(result):
     account = result.get('account')
     if account == 'signed_in':
         return 'online' if result.get('server') == 'online' else 'connected'
@@ -49,10 +51,21 @@ def status():
     return 'waiting'
 
 
+def dashboard():
+    result = call('status')
+    details = {'state': state_of(result), 'version': VERSION,
+               'uptime': int(time.monotonic() - STARTED)}
+    for key in ('memory_limit', 'memory_available'):
+        value = result.get(key, '')
+        if value.isascii() and value.isdigit() and len(value) <= 19:
+            details[key] = int(value) // 1048576
+    return details
+
+
 def login(path, data):
     global pending, last_send
     now = time.monotonic()
-    if status() != 'login':
+    if state_of(call('status')) != 'login':
         return 409, {}
     if path == '/start':
         email = data.get('email')
@@ -114,7 +127,7 @@ class Handler(BaseHTTPRequestHandler):
         if path != '/status':
             return self.reply(404, {})
         try:
-            self.reply(200, {'state': status()})
+            self.reply(200, dashboard())
         except (OSError, http.client.HTTPException, ValueError):
             self.reply(503, {})
 

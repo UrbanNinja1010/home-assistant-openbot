@@ -16,6 +16,8 @@ button,a{background:var(--accent);color:var(--card);text-align:center;text-decor
 button:disabled{opacity:.55}button.secondary{color:var(--accent);background:none;font-size:14px;margin-top:6px}
 footer{border-top:1px solid var(--line);margin-top:24px;padding-top:18px;color:var(--muted)}
 [hidden]{display:none}#error:not(:empty){margin-top:12px;color:light-dark(#a32323,#ffabab)}
+dl{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:14px;margin:22px 0 0}
+dt{color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
 </style>
 <main>
 <header><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="4" y="9" width="24" height="19" rx="7"/><path d="M16 9V4m-5 13v3m10-3v3M2 17v3m28-3v3"/></svg>OpenBot</header>
@@ -28,6 +30,11 @@ footer{border-top:1px solid var(--line);margin-top:24px;padding-top:18px;color:v
 <button>Verify code</button><button type="button" class="secondary" id="back">Use another email or resend</button></form>
 <a hidden id="open" href="https://openbot.run/app" target="_blank" rel="noopener noreferrer">Open OpenBot ↗</a>
 <div role="alert" id="error"></div>
+<dl id="metrics" hidden>
+<dt>App version</dt><dd id="version"></dd>
+<dt>App uptime</dt><dd id="uptime"></dd>
+<dt id="ramLabel">Memory available</dt><dd id="ram"></dd>
+</dl>
 <footer>Home Assistant · Private server setup</footer>
 </main>
 <script>
@@ -49,7 +56,18 @@ function show(state){
 }
 async function check(){
  let state='waiting';
- try{const res=await fetch('./status',{cache:'no-store'});if(res.ok)state=(await res.json()).state;}catch{}
+ try{const res=await fetch('./status',{cache:'no-store'});if(res.ok){
+ const data=await res.json();
+ state=data.state;
+ const minutes=Math.floor(data.uptime/60);
+ el('version').textContent=data.version;
+ el('uptime').textContent=minutes<1?'Under a minute':Math.floor(minutes/60)+'h '+minutes%60+'m';
+ const hasRam=Number.isFinite(data.memory_available)&&data.memory_limit>0;
+ el('ramLabel').hidden=el('ram').hidden=!hasRam;
+ if(hasRam)el('ram').textContent=(data.memory_available/1024).toFixed(1)+' / '+(data.memory_limit/1024).toFixed(1)+' GiB';
+ }}catch{}
+ el('metrics').hidden=state==='waiting';
+ if(state!=='waiting')failures=0;
  if(state==='waiting' && ++failures>8)state='offline';
  show(state);
  if(state!=='login')timer=setTimeout(check,state==='online'?30000:3000);

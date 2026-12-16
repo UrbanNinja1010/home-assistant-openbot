@@ -3,17 +3,27 @@ on:
   schedule:
     - cron: '17 */6 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/update.yml', 'scripts/**']
+concurrency:
+  group: upstream-review
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
   detect:
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.repository == 'UrbanNinja1010/home-assistant-openbot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
     outputs:
       version: ${{ steps.find.outputs.version }}
+      test: ${{ steps.find.outputs.test }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - run: python3 tests/release_test.py
       - id: find
         env:
           GH_TOKEN: ${{ github.token }}
@@ -21,18 +31,14 @@ jobs:
           set -euo pipefail
           tag=$(gh api repos/openbot-hub/openbot/releases/latest --jq .tag_name)
           [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          old=$(sed -n 's/^FROM .*://p' openbot/Dockerfile)
-          dpkg --compare-versions "${tag#v}" gt "$old" || exit 0
-          for file in compose.yaml seccomp.json Dockerfile; do
-            base=https://raw.githubusercontent.com/openbot-hub/openbot
-            curl -fsSL "$base/v$old/docker/$file" > old
-            curl -fsSL "$base/$tag/docker/$file" > new
-            diff -u old new || { echo "::error::Review upstream $file changes"; exit 1; }
-          done
-          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          branch="updates/openbot-${tag#v}"
+          previous=$(gh pr list --state all --head "$branch" --base main --json number --jq '.[0].number // empty')
+          if [[ -n $previous ]]; then echo "Already reviewed or pending in #$previous"; exit 0; fi
+          python3 scripts/release.py plan "$tag"
+          echo "test=true" >> "$GITHUB_OUTPUT"
   smoke:
     needs: detect
-    if: needs.detect.outputs.version != ''
+    if: needs.detect.outputs.version != '' && needs.detect.outputs.test == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -43,13 +49,16 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: |
+      - env:
+          VERSION: ${{ needs.detect.outputs.version }}
+        run: |
           python3 -m pip install PyYAML
-          bash tests/bump.sh "${{ needs.detect.outputs.version }}"
+          bash tests/bump.sh "$VERSION"
           bash tests/smoke.sh
   propose:
     needs: [detect, smoke]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
@@ -58,13 +67,22 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.detect.outputs.version }}
+        run: bash scripts/propose.sh
+  investigate:
+    needs: [detect, smoke, propose]
+    if: failure() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.detect.outputs.version }}
         run: |
           set -euo pipefail
-          branch="updates/openbot-$VERSION"
-          if git ls-remote --exit-code origin "refs/heads/$branch"; then exit 0; fi
-          git switch -c "$branch"
-          bash tests/bump.sh "$VERSION"
-          git add openbot
-          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Update OpenBot to $VERSION"
-          git push origin "$branch"
-          gh pr create --head "$branch" --title "Update OpenBot to $VERSION" --body "Review release notes, HA OS startup and backup recovery before merging. https://github.com/openbot-hub/openbot/releases/tag/v$VERSION"
+          title="OpenBot update needs review (${VERSION:-release check})"
+          existing=$(gh issue list --state open --limit 100 --json title --jq '.[].title')
+          if grep -Fxq "$title" <<<"$existing"; then exit 0; fi
+          gh issue create --title "$title" --body "See [failed checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) and [maintenance guidance](https://github.com/$GITHUB_REPOSITORY/blob/main/MAINTAINING.md). Check for a pending image, changed upstream files, or a branch awaiting a PR. No update was merged. Close after resolving."
