@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenBot · Home Assistant</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f7fa;--card:white;--ink:#152438;--muted:#52647a;--line:#d7e0eb;--accent:#116652}
+@media(prefers-color-scheme:dark){:root{--bg:#111820;--card:#1b2632;--ink:#f0f5fc;--muted:#adbed0;--line:#394858;--accent:#82e2c6}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100dvh;padding:18px}
+main{width:min(100%,440px);padding:clamp(22px,6vw,36px);background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 12px 40px #12284609}
+header{display:flex;align-items:center;gap:12px;font-weight:650}svg{color:var(--accent)}
+h1{font-size:27px;line-height:1.2;letter-spacing:-.7px;margin:32px 0 10px}p{color:var(--muted);margin:0 0 24px}
+label,footer{font-size:14px}input,button,a{display:block;width:100%;border-radius:10px;padding:13px;font:inherit}
+input{background:var(--bg);color:inherit;border:1px solid var(--line);margin:7px 0 16px}
+button,a{background:var(--accent);color:var(--card);text-align:center;text-decoration:none;font-weight:650;border:0;cursor:pointer}
+button:disabled{opacity:.55}button.secondary{color:var(--accent);background:none;font-size:14px;margin-top:6px}
+footer{border-top:1px solid var(--line);margin-top:24px;padding-top:18px;color:var(--muted)}
+[hidden]{display:none}#error:not(:empty){margin-top:12px;color:light-dark(#a32323,#ffabab)}
+</style>
+<main>
+<header><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="4" y="9" width="24" height="19" rx="7"/><path d="M16 9V4m-5 13v3m10-3v3M2 17v3m28-3v3"/></svg>OpenBot</header>
+<section aria-live="polite"><h1 id="title">Checking your server…</h1><p id="info">Waiting for OpenBot to start.</p></section>
+<form hidden id="login">
+<label for="email">Email address</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
+<button>Send sign-in code</button></form>
+<form hidden id="verify">
+<label for="code">Sign-in code</label><input id="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="128" required>
+<button>Verify code</button><button type="button" class="secondary" id="back">Use another email or resend</button></form>
+<a hidden id="open" href="https://openbot.run/app" target="_blank" rel="noopener noreferrer">Open OpenBot ↗</a>
+<div role="alert" id="error"></div>
+<footer>Home Assistant · Private server setup</footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+let token='', timer, failures=0;
+const views={
+ login:['Sign in to OpenBot','Connect this server to your OpenBot account. We’ll send you a one-time code by email.'],
+ verify:['Check your email','Enter the code from OpenBot. Keep this page open while you check your inbox.'],
+ connected:['Signed in','Waiting for your server to come online. If this takes more than a minute, check the app logs.'],
+ online:['Your server is online','Open OpenBot with the same account, select this server and connect an AI provider.'],
+ waiting:['Checking your server…','Waiting for OpenBot to start.'],
+ offline:['Server unavailable','Check the OpenBot app logs in Home Assistant. This page will keep trying.']
+};
+function show(state){
+ clearTimeout(timer);
+ [el('title').textContent,el('info').textContent]=views[state];
+ for(const id of ['login','verify','open']) el(id).hidden=state!==(id==='open'?'online':id);
+ el('error').textContent='';
+}
+async function check(){
+ let state='waiting';
+ try{const res=await fetch('./status',{cache:'no-store'});if(res.ok)state=(await res.json()).state;}catch{}
+ if(state==='waiting' && ++failures>8)state='offline';
+ show(state);
+ if(state!=='login')timer=setTimeout(check,state==='online'?30000:3000);
+}
+el('back').onclick=()=>{token='';el('code').value='';show('login')};
+for(const id of ['login','verify'])el(id).onsubmit=async event=>{
+ event.preventDefault();
+ const start=id==='login',form=el(id);
+ for(const b of form.querySelectorAll('button'))b.disabled=true;
+ el('error').textContent='';
+ try{
+ const res=await fetch(start?'./start':'./verify',{method:'POST',headers:{'Content-Type':'application/json','X-OpenBot-Setup':'1'},
+ body:JSON.stringify(start?{email:el('email').value.trim()}:{token,code:el('code').value.trim()})});
+ if(res.status===409)return check();
+ if(res.status===410){show('login');throw Error('Request a new sign-in code.')}
+ if(res.status===429)throw Error('Wait 30 seconds before sending another code.');
+ if(!res.ok)throw Error(start?'Couldn’t send a code. Check your email address and try again.':'Couldn’t verify that code. Try again or request another.');
+ if(start){token=(await res.json()).token;show('verify');el('code').focus()}
+ else{token='';el('email').value='';show('connected');setTimeout(check,1500)}
+ }catch(e){el('error').textContent=e.message}
+ finally{el('code').value='';for(const b of form.querySelectorAll('button'))b.disabled=false}
+};
+check();
+</script>
+</html>

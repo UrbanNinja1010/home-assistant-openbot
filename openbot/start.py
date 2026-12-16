@@ -67,6 +67,7 @@ def main():
     print(f'OpenBot: UID {os.getuid()}, shared memory {shm.f_blocks * shm.f_frsize // 2**20} MiB', flush=True)
     if subprocess.call(['/usr/bin/unshare', '--user', '--map-root-user', 'true']):
         raise SystemExit('User namespaces unavailable. Keep protection enabled and report host details.')
+    subprocess.Popen(["/usr/bin/python3", "-I", "/opt/ha-openbot/ingress.py"])
     os.execl('/usr/bin/tini', 'tini', '--', '/opt/OpenBot/app/resources/hosting/openbot-container')
 
 

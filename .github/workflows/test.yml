@@ -14,4 +14,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - if: matrix.runner == 'ubuntu-24.04'
+        run: python3 -m pip install playwright && python3 tests/ingress_test.py --browser
       - run: python3 -m pip install PyYAML && bash tests/smoke.sh
