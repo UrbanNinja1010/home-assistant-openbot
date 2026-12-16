@@ -10,7 +10,7 @@ Experimental community app for a headless [OpenBot](https://github.com/openbot-h
 
 ## How it works
 
-The launcher changes ownership of the /data mount point, drops to UID 1000, removes Supervisor token variables and loads a native-architecture filter derived from the checksum-verified upstream seccomp file. It omits capability-dependent grants and secondary ABIs. It tests a user namespace before replacing itself with upstream tini. AppArmor stays enabled. No host paths, inbound ports or Home Assistant API access are requested. The remote client connects through OpenBot. Connecting an MCP server is a separate choice.
+The launcher changes ownership of the /data mount point, drops to UID 1000, removes Supervisor token variables and loads a native-architecture filter derived from the checksum-verified upstream seccomp file. It omits secondary ABIs and capability-dependent rules except chroot, which Chromium uses inside its sandbox. No extra container capabilities are requested. It tests a user namespace before replacing itself with upstream tini. AppArmor stays enabled. No host paths, inbound ports or Home Assistant API access are requested. The remote client connects through OpenBot. Connecting an MCP server is a separate choice.
 
 ## Maintenance
 

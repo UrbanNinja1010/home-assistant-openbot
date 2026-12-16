@@ -28,7 +28,11 @@ def restrict(profile):
         raise RuntimeError('Cannot initialize seccomp')
     for rule in profile['syscalls']:
         inc, exc = rule.get('includes', {}), rule.get('excludes', {})
-        if inc.get('caps') or arch not in inc.get('arches', [arch]) or arch in exc.get('arches', []):
+        # Chromium calls chroot inside its own user namespace. Permit the
+        # syscall like Docker's default capability set, without granting a cap.
+        if inc.get('caps') and rule['names'] != ['chroot']:
+            continue
+        if arch not in inc.get('arches', [arch]) or arch in exc.get('arches', []):
             continue
         if 'minKernel' in inc and tuple(map(int, platform.release().split('.')[:2])) < (4, 8):
             continue
