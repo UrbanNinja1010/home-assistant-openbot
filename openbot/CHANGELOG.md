@@ -1,3 +1,7 @@
+## 0.92.0-1
+
+Update to [OpenBot 0.92.0](https://github.com/openbot-hub/openbot/releases/tag/v0.92.0). Back up the complete app before upgrading.
+
 ## 0.91.1-1
 
 Update to [OpenBot 0.91.1](https://github.com/openbot-hub/openbot/releases/tag/v0.91.1). Back up the complete app before upgrading.
